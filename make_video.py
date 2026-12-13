@@ -14,9 +14,9 @@ OUT = pathlib.Path("out")
 OUT.mkdir(exist_ok=True)
 
 STYLE = (
-    "Flat minimalist vector illustration, a simple white stick-figure character with a round head "
-    "and thin limbs, deep navy and purple space background, clean shapes, soft glow, "
-    "wide composition with the subject in the center, no text, no letters. "
+    "Flat minimalist vector illustration, a simple white stick-figure character with a round head, "
+    "two small black dot eyes, a small curved mouth, and thin limbs, deep navy and purple space background, "
+    "clean shapes, soft glow, wide composition with the subject in the center, no text, no letters. "
 )
 
 
