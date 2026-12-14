@@ -10,7 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,13 +22,19 @@ jobs:
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install kokoro soundfile requests pillow numpy
-      - name: Make video
+      - name: Make video (up to 3 tries)
         env:
           TOPIC: ${{ github.event.inputs.topic }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: python make_video.py
+        run: |
+          for i in 1 2 3; do
+            if python make_video.py; then exit 0; fi
+            echo "Attempt $i failed, waiting 60 seconds"
+            sleep 60
+          done
+          exit 1
       - name: Save video files
         uses: actions/upload-artifact@v4
         with:
@@ -38,9 +44,15 @@ jobs:
             out/metadata.json
             out/thumbnail.jpg
           retention-days: 7
-      - name: Upload to YouTube (private)
+      - name: Upload to YouTube (private, up to 2 tries)
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-        run: python upload.py
+        run: |
+          for i in 1 2; do
+            if python upload.py; then exit 0; fi
+            echo "Upload attempt $i failed, waiting 60 seconds"
+            sleep 60
+          done
+          exit 1
