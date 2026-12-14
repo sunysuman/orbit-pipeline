@@ -29,7 +29,8 @@ jobs:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: python make_video.py
-      - uses: actions/upload-artifact@v4
+      - name: Save video files
+        uses: actions/upload-artifact@v4
         with:
           name: video
           path: |
@@ -37,3 +38,9 @@ jobs:
             out/metadata.json
             out/thumbnail.jpg
           retention-days: 7
+      - name: Upload to YouTube (private)
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python upload.py
