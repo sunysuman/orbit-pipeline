@@ -42,14 +42,16 @@ Return only JSON with the keys: title, description, tags, claims_to_verify, scen
     }
     headers = {"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"}
     for attempt in range(4):
-        r = requests.post(url, headers=headers, json=body, timeout=180)
-        if r.status_code == 200:
-            text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-            return json.loads(text)
-        print("Gemini error", r.status_code, r.text[:200], flush=True)
+        try:
+            r = requests.post(url, headers=headers, json=body, timeout=300)
+            if r.status_code == 200:
+                text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                return json.loads(text)
+            print("Gemini error", r.status_code, r.text[:200], flush=True)
+        except (requests.exceptions.RequestException, ValueError, KeyError) as e:
+            print("Gemini problem:", type(e).__name__, flush=True)
         time.sleep(10 * (attempt + 1))
     raise RuntimeError("Gemini failed")
-
 
 def make_image(prompt, path):
     url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/@cf/black-forest-labs/flux-1-schnell"
