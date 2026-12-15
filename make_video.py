@@ -53,6 +53,7 @@ Return only JSON with the keys: title, description, tags, claims_to_verify, scen
         time.sleep(10 * (attempt + 1))
     raise RuntimeError("Gemini failed")
 
+
 def make_image(prompt, path):
     url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/@cf/black-forest-labs/flux-1-schnell"
     headers = {"Authorization": f"Bearer {CF_TOKEN}"}
@@ -63,6 +64,9 @@ def make_image(prompt, path):
             Image.open(io.BytesIO(raw)).convert("RGB").save(path, quality=92)
             return
         print("Image error", r.status_code, r.text[:200], flush=True)
+        if r.status_code == 429 and "daily free allocation" in r.text:
+            print("Cloudflare free daily limit is finished. Run again after 5:30 AM IST.", flush=True)
+            raise SystemExit(3)
         time.sleep(5 * (attempt + 1))
     raise RuntimeError("Image generation failed")
 
@@ -71,17 +75,22 @@ def make_voice(scenes):
     from kokoro import KPipeline
     pipe = KPipeline(lang_code="a")
     for i, s in enumerate(scenes):
+        wav = OUT / f"s{i:02d}.wav"
+        if wav.exists():
+            continue
         parts = []
         for _, _, audio in pipe(s["narration"], voice="am_michael", speed=0.95):
             parts.append(audio.numpy() if hasattr(audio, "numpy") else np.array(audio))
         parts.append(np.zeros(int(24000 * 0.35), dtype=np.float32))
-        sf.write(str(OUT / f"s{i:02d}.wav"), np.concatenate(parts), 24000)
+        sf.write(str(wav), np.concatenate(parts), 24000)
 
 
 def build_scene(i):
-    img = OUT / f"s{i:02d}.jpg"
+    img = OUT / f"img{i // 2:02d}.jpg"
     wav = OUT / f"s{i:02d}.wav"
     mp4 = OUT / f"s{i:02d}.mp4"
+    if mp4.exists():
+        return
     frames = int(math.ceil(sf.info(str(wav)).duration * 25))
     fc = (
         "[0:v]split[a][b];"
@@ -100,15 +109,25 @@ def build_scene(i):
 
 
 def main():
-    data = get_script(TOPIC)
+    meta_path = OUT / "metadata.json"
+    if meta_path.exists():
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        print("Reusing the saved script", flush=True)
+    else:
+        data = get_script(TOPIC)
+        meta_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     scenes = data["scenes"]
-    (OUT / "metadata.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     words = sum(len(s["narration"].split()) for s in scenes)
     print(f"{len(scenes)} scenes, {words} words", flush=True)
 
-    for i, s in enumerate(scenes):
-        make_image(s["image_prompt"], OUT / f"s{i:02d}.jpg")
-        print("image", i + 1, "of", len(scenes), flush=True)
+    # one image for every two scenes, to save the free daily image limit
+    n_images = (len(scenes) + 1) // 2
+    for j in range(n_images):
+        path = OUT / f"img{j:02d}.jpg"
+        if path.exists():
+            continue
+        make_image(scenes[j * 2]["image_prompt"], path)
+        print("image", j + 1, "of", n_images, flush=True)
 
     make_voice(scenes)
     for i in range(len(scenes)):
@@ -117,7 +136,7 @@ def main():
     (OUT / "list.txt").write_text("".join(f"file 's{i:02d}.mp4'\n" for i in range(len(scenes))))
     run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
          "-i", str(OUT / "list.txt"), "-c", "copy", str(OUT / "final.mp4")])
-    Image.open(OUT / "s00.jpg").resize((1280, 720)).save(OUT / "thumbnail.jpg", quality=90)
+    Image.open(OUT / "img00.jpg").resize((1280, 720)).save(OUT / "thumbnail.jpg", quality=90)
     print("Done", flush=True)
 
 
